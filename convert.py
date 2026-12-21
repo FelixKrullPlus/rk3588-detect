@@ -1,9 +1,9 @@
 import sys
 from rknn.api import RKNN
 
-DATASET_PATH = '../../../datasets/COCO/coco_subset_20.txt'
-DEFAULT_RKNN_PATH = '../model/yolov8.rknn'
-DEFAULT_QUANT = True
+DATASET_PATH = None                        # 只有 INT8 校准才用，FP16 不需要
+DEFAULT_RKNN_PATH = 'models/wildlife_fp16.rknn'
+DEFAULT_QUANT = False                      # False = FP16（float_dtype 默认就是 float16）
 
 def parse_arg():
     if len(sys.argv) < 3:
@@ -43,8 +43,10 @@ if __name__ == '__main__':
 
     # Pre-process config
     print('--> Config model')
+    # NPU 在第一层之前对每个像素算 (x - 0) / 255，所以板上代码直接交 0–255 的整数，自己不要再除
     rknn.config(mean_values=[[0, 0, 0]], std_values=[
-                    [255, 255, 255]], target_platform=platform)
+                    [255, 255, 255]], target_platform=platform,
+                disable_rules=['seperate_conv_rs_split'])  # 2.5.0 优化 DFL 卷积时会崩，关掉这条优化规则
     print('done')
 
     # Load model
