@@ -1,6 +1,7 @@
 """在板子的 NPU 上检测一张图：前处理 → 网络 → 后处理。由 run_onnx.py 改来。"""
 
 import argparse
+import time
 from pathlib import Path
 
 import cv2
@@ -48,10 +49,12 @@ def to_corners(box, scale, left, top, width, height):
 
 def detect(session, img, conf_threshold=0.25, iou_threshold=0.5):
     """返回一个列表，每个元素是 (类别编号, 置信度, (x1, y1, x2, y2))。"""
+    start_pre = time.perf_counter()
     x, scale, left, top = preprocess(img)
+    session.pre_ms = (time.perf_counter() - start_pre) * 1000
+    start_post = time.perf_counter()
     # run(要哪些输出, {输入的名字: 数据})；None = 全都要。返回列表，我们只有一个输出，取 [0]。
     out = session.run(None, {"images": x})[0]  # (1, 8, 8400)
-
     pred = out[0].T  # 去掉“1 张图”那一维，再转置：一行一个候选框 (8400, 8)
     scores = pred[:, 4:]  # 每行后 4 个数：4 个类别的分数
     conf = scores.max(axis=1)  # 每行最高的分 = 置信度
@@ -70,6 +73,7 @@ def detect(session, img, conf_threshold=0.25, iou_threshold=0.5):
         for j in nms([boxes[i] for i in ids], [conf[i] for i in ids], iou_threshold):
             i = ids[j]  # j 是在这个类别里的编号，换回总的编号
             results.append((k, float(conf[i]), boxes[i]))
+    session.post_ms = (time.perf_counter() - start_post) * 1000 - session.net_ms
     return results
 
 
@@ -84,6 +88,8 @@ if __name__ == "__main__":
     img = cv2.imread(args.image)
     if img is None:  # cv2.imread 读不到图时不报错，只返回 None
         raise SystemExit(f"读不到图片：{args.image}")
+    for _ in range(10):  # 预热，结果不用
+        detect(session, img)
 
     print("类别       置信度    x1    y1    x2    y2")
     for k, conf, (x1, y1, x2, y2) in detect(session, img):
@@ -95,5 +101,6 @@ if __name__ == "__main__":
 
     Path("output").mkdir(exist_ok=True)
     cv2.imwrite("output/rknn.jpg", img)
+    print(f"前处理 {session.pre_ms:.1f} ms，网络 {session.net_ms:.1f} ms，后处理 {session.post_ms:.1f} ms")
     print("画好框的图：output/rknn.jpg")
     session.release()

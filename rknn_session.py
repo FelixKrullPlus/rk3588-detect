@@ -42,7 +42,9 @@ class RknnSession:
             raise RuntimeError(f"读模型失败：{path}")
         if self.rknn.init_runtime(core_mask=RKNNLite.NPU_CORE_0) != 0:
             raise RuntimeError("初始化 NPU 失败")
+        self.pre_ms = 0.0  # 前处理花的毫秒数
         self.net_ms = 0.0  # 最近一次推理花的毫秒数，不含 DFL
+        self.post_ms = 0.0  # 后处理花的毫秒数，含 DFL
 
     def run(self, names, inputs):
         """和 session.run(None, {"images": x}) 一样，返回列表，里面只有一个 (1, 8, 8400)。
