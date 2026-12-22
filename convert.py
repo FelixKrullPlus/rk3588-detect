@@ -1,13 +1,13 @@
 import sys
 from rknn.api import RKNN
 
-DATASET_PATH = None                        # 只有 INT8 校准才用，FP16 不需要
+DATASET_PATH = 'data/calib/dataset.txt'    # INT8 校准图列表，由 make_calib.py 生成；FP16 时不用
 DEFAULT_RKNN_PATH = 'models/wildlife_fp16.rknn'
 DEFAULT_QUANT = False                      # False = FP16（float_dtype 默认就是 float16）
 # 在 DFL 之前把模型剪断：DFL 留在 NPU 上，坐标会全错（模拟器正常，板子上错）。
 OUTPUTS = [
     '/model.22/Concat_output_0',   # (1, 64, 8400)：4 条边 × 16 个分数，还没做 softmax
-    '/model.22/Sigmoid_output_0',  # (1, 4, 8400)：4 个类别的分数，0–1
+    '/model.22/Sigmoid_output_0',  # (1, 类别数, 8400)：每类的分数，0–1
 ]
 
 def parse_arg():

@@ -34,20 +34,20 @@ def decode_dfl(scores):
 
 
 class RknnSession:
-    def __init__(self, path):
-        """path：.rknn 文件。加载模型、准备 NPU 只做一次，所以放在构造函数里。"""
+    def __init__(self, path, core=RKNNLite.NPU_CORE_0):
+        """path：.rknn 文件；core：用哪个 NPU 核。加载模型、准备 NPU 只做一次，所以放在构造函数里。"""
         self.rknn = RKNNLite()
         # 这两个函数失败时不抛异常，只返回非 0，所以要自己检查。
         if self.rknn.load_rknn(path) != 0:
             raise RuntimeError(f"读模型失败：{path}")
-        if self.rknn.init_runtime(core_mask=RKNNLite.NPU_CORE_0) != 0:
+        if self.rknn.init_runtime(core_mask=core) != 0:
             raise RuntimeError("初始化 NPU 失败")
         self.pre_ms = 0.0  # 前处理花的毫秒数
         self.net_ms = 0.0  # 最近一次推理花的毫秒数，不含 DFL
         self.post_ms = 0.0  # 后处理花的毫秒数，含 DFL
 
     def run(self, names, inputs):
-        """和 session.run(None, {"images": x}) 一样，返回列表，里面只有一个 (1, 8, 8400)。
+        """和 session.run(None, {"images": x}) 一样，返回列表，里面只有一个 (1, 4 + 类别数, 8400)。
 
         x：(1, 640, 640, 3)，RGB，0–255 的 uint8。除以 255 由模型自己做。
         """
@@ -57,7 +57,7 @@ class RknnSession:
         if outputs is None:
             raise RuntimeError("推理失败")
         # 模型在 DFL 之前剪断了，这里在 CPU 上补完，拼回和 ONNX 一样的形状。
-        edges, classes = outputs  # (1, 64, 8400)、(1, 4, 8400)
+        edges, classes = outputs  # (1, 64, 8400)、(1, 类别数, 8400)
         return [np.concatenate([decode_dfl(edges[0]), classes[0]])[None]]
 
     def release(self):
