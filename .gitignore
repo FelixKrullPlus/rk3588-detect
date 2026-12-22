@@ -1,2 +1,4 @@
 models/*.rknn
 __pycache__/
+images/
+output/

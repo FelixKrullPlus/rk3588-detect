@@ -4,6 +4,11 @@ from rknn.api import RKNN
 DATASET_PATH = None                        # 只有 INT8 校准才用，FP16 不需要
 DEFAULT_RKNN_PATH = 'models/wildlife_fp16.rknn'
 DEFAULT_QUANT = False                      # False = FP16（float_dtype 默认就是 float16）
+# 在 DFL 之前把模型剪断：DFL 留在 NPU 上，坐标会全错（模拟器正常，板子上错）。
+OUTPUTS = [
+    '/model.22/Concat_output_0',   # (1, 64, 8400)：4 条边 × 16 个分数，还没做 softmax
+    '/model.22/Sigmoid_output_0',  # (1, 4, 8400)：4 个类别的分数，0–1
+]
 
 def parse_arg():
     if len(sys.argv) < 3:
@@ -45,13 +50,12 @@ if __name__ == '__main__':
     print('--> Config model')
     # NPU 在第一层之前对每个像素算 (x - 0) / 255，所以板上代码直接交 0–255 的整数，自己不要再除
     rknn.config(mean_values=[[0, 0, 0]], std_values=[
-                    [255, 255, 255]], target_platform=platform,
-                disable_rules=['seperate_conv_rs_split'])  # 2.5.0 优化 DFL 卷积时会崩，关掉这条优化规则
+                    [255, 255, 255]], target_platform=platform)
     print('done')
 
     # Load model
     print('--> Loading model')
-    ret = rknn.load_onnx(model=model_path)
+    ret = rknn.load_onnx(model=model_path, outputs=OUTPUTS)
     if ret != 0:
         print('Load model failed!')
         exit(ret)
