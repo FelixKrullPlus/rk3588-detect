@@ -1,0 +1,14 @@
+# KITTI 车载街景检测数据集（许可证 CC BY-NC-SA 3.0，不可商用）
+# 下载：https://github.com/ultralytics/assets/releases/download/v0.0.0/kitti.zip，解压到 data/kitti
+path: /home/wren/code/rk3588-detect/data/kitti
+train: images/train
+val: images/val
+names:
+  0: car
+  1: van
+  2: truck
+  3: pedestrian
+  4: person_sitting
+  5: cyclist
+  6: tram
+  7: misc

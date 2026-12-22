@@ -2,3 +2,6 @@ models/*.rknn
 __pycache__/
 images/
 output/
+data/
+runs/
+*.pt
