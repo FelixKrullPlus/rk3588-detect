@@ -24,6 +24,9 @@ int main(int argc, char *argv[]) try {
         "{seconds | 0 | 最多跑几秒，0 = 不限}"
         "{loop    |   | 视频放完从头再来，长时间测试用}"
         "{report  | 0 | 每隔几秒打印一次这段时间的帧率，看长时间运行会不会变慢}"
+        "{width   | 1280 | 摄像头画面的宽}"
+        "{height  | 720 | 摄像头画面的高}"
+        "{fps     | 25 | 向摄像头请求的帧率。光线暗时请求 30，海康 2K 实际只送来约 22}"
         "{save    |   | 把画好框的视频存到这里（.avi）}"
         "{show    |   | 开窗口显示，按 q 退出}");
     if (args.has("help") || !args.has("@model") || !args.has("@source")) {
@@ -44,11 +47,24 @@ int main(int argc, char *argv[]) try {
     }
 
     cv::VideoCapture cap;
-    camera ? cap.open(std::stoi(name)) : cap.open(name);
+    if (camera) {
+        cap.open(std::stoi(name), cv::CAP_V4L2);
+        // MJPG：摄像头先压缩再传。USB 2.0 带宽有限，不压缩的话高分辨率到不了 30 FPS。
+        cap.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
+        cap.set(cv::CAP_PROP_FRAME_WIDTH, args.get<int>("width"));
+        cap.set(cv::CAP_PROP_FRAME_HEIGHT, args.get<int>("height"));
+        cap.set(cv::CAP_PROP_FPS, args.get<int>("fps"));
+    } else {
+        cap.open(name);
+    }
     if (!cap.isOpened()) {
         throw std::runtime_error("打不开：" + name);
     }
     double fps_in = cap.get(cv::CAP_PROP_FPS);
+    if (camera) { // 设置不一定生效，打印实际值
+        std::cout << cv::format("摄像头：%.0f×%.0f，%.0f FPS\n", cap.get(cv::CAP_PROP_FRAME_WIDTH),
+                                cap.get(cv::CAP_PROP_FRAME_HEIGHT), fps_in);
+    }
 
     // 先把所有后端准备好并预热，再开始计时。
     Backends backends;
@@ -61,13 +77,21 @@ int main(int argc, char *argv[]) try {
 
     const double freq = cv::getTickFrequency();
     std::vector<double> pre, net, post, latency;
+    std::vector<double> arrive; // 摄像头：驱动开始收到一帧 → 解码完成，只有采集线程写
     cv::VideoWriter writer;
+    if (camera) { // 摄像头从启动到送出第一帧约 0.6 秒，先读掉一帧，不算进帧率
+        cv::Mat first;
+        cap.read(first);
+    }
     int64_t begin = cv::getTickCount();
     int64_t last_report = begin;
     size_t last_count = 0;
 
     Source source = [&](cv::Mat &img) {
         if (cap.read(img)) {
+            if (camera) { // V4L2 的时间戳和 getTickCount 用的是同一个时钟（CLOCK_MONOTONIC）
+                arrive.push_back(cv::getTickCount() * 1000 / freq - cap.get(cv::CAP_PROP_POS_MSEC));
+            }
             return true;
         }
         return loop && !camera && cap.set(cv::CAP_PROP_POS_FRAMES, 0) && cap.read(img);
@@ -133,6 +157,10 @@ int main(int argc, char *argv[]) try {
                             median(net), median(post))
               << cv::format("端到端延迟：中位数 %.1f ms，P95 %.1f ms\n", median(latency),
                             median(latency, 0.95));
+    if (camera) {
+        std::cout << cv::format("另外，收到画面 + 解码：中位数 %.1f ms，P95 %.1f ms（不含在上面的延迟里）\n",
+                                median(arrive), median(arrive, 0.95));
+    }
     return 0;
 } catch (const std::exception &e) {
     std::cerr << "出错：" << e.what() << "\n";

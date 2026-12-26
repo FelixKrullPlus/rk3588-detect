@@ -32,8 +32,23 @@ KITTI 验证集 1496 张。网络耗时是 Python 接口、1 个 NPU 核的中�
 
 - 3 个核是 1 个核的 2.8 倍。每帧推理仍要 17–18 ms，提高的是同时处理的帧数。
 - 存视频时瓶颈变成单线程的视频编码（约 24 ms 一帧），加 NPU 核没有用。
-- 读视频文件时，流水线的延迟包含在队列里排队的时间，所以比单线程高。摄像头模式会丢帧，延迟还没测。
+- 读视频文件时，流水线的延迟包含在队列里排队的时间，所以比单线程高。实时场景看下面的摄像头结果。
 - 不限定大核时，3 个核只有 136.9 FPS：前处理被调度到小核，从 1.0 ms 变成 3.7 ms。
+
+**接摄像头**（海康 2K USB，INT8，MJPG，每组 10 秒，丢帧 0）：
+
+| 分辨率 | 模式 | 帧率 | 延迟中位数 / P95 | 另外：收到画面 + 解码 |
+|---|---|---|---|---|
+| 1280×720 | 单线程 | 25.0 FPS | 17.6 / 17.7 ms | 36.7 ms |
+| 1280×720 | 流水线，3 个 NPU 核 | 24.9 FPS | 17.7 / 18.2 ms | 36.6 ms |
+| 1920×1080 | 流水线，3 个 NPU 核 | 24.9 FPS | 17.7 / 18.5 ms | 48.0 ms |
+
+- 帧率由摄像头决定：向它请求 25 FPS 就稳定送来 25；请求 30 时，不经过本程序直接测也只有约 22。
+- 延迟从解码完成算到检测结束，不含曝光和屏幕显示。队列里没有积压，所以和单线程一样是约 18 ms。
+
+![演示画面](results/demo_0027_frame110.jpg)
+
+演示视频用 KITTI raw 的 `2011_09_30_drive_0027`，连续 200 帧，这段录像不在训练集里。
 
 **连续运行 30 分钟**（INT8，3 个 NPU 核，只检测）：284859 帧，每分钟的帧率在 157.4–159.2 FPS 之间，温度 65–70°C，没有降频，没有丢帧。内存从 127 MB 涨到 145 MB，约每帧 66 字节，其中 32 字节是程序自己存的耗时统计，其余没有逐项查明。记录：`results/stability_i8_3core_30min.log`。
 
@@ -56,8 +71,16 @@ python make_video.py output/kitti_val.avi                           # 测试视�
 cmake -S cpp -B cpp/build && cmake --build cpp/build -j
 cpp/build/realtime models/kitti_fp16.engine output/kitti_val.avi --workers=2 --save=output/out.avi
 ```
-板子：先在电脑上运行 `tools/deploy.sh`，再在板子上运行 `tools/board_bench.sh`。摄像头把视频路径换成编号，例如 `0`。
+板子：先在电脑上运行 `tools/deploy.sh`，再在板子上运行 `tools/board_bench.sh`。摄像头把视频路径换成编号，例如 `0`，可以加 `--width --height --fps`。
+
+演示视频：
+```bash
+python tools/kitti_clip.py 2011_09_30_drive_0027 0 200 data/kitti_raw/drive_0027
+python make_video.py output/drive_0027.avi 200 data/kitti_raw/drive_0027 10
+# 传到板子后：
+taskset -c 4-7 cpp/build/realtime models/kitti_i8.rknn output/drive_0027.avi --workers=3 --save=output/demo_0027.avi
+```
 
 测试：`cpp/build/test_pipeline`；`python cpp/tests/test_dfl.py cpp/build/dfl_check`
 
-KITTI 数据集许可证 CC BY-NC-SA 3.0，不可商用。
+画面来自 KITTI 数据集（Geiger 等，KIT），许可证 CC BY-NC-SA 3.0，不可商用；演示画面加了检测框，按同一许可证发布。
