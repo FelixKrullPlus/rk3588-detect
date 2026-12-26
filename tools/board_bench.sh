@@ -1,6 +1,6 @@
 #!/bin/bash
 # 板子上运行：编译 → 单元测试 → 性能对比表。约 2 分钟。
-# 长时间稳定性测试：cpp/build/realtime models/kitti_i8.rknn output/kitti_val.avi --workers=3 --loop --seconds=1800
+# 长时间稳定性测试：tools/stability.sh 1800
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cmake -S cpp -B cpp/build -DRKNN_INCLUDE="$PWD/include" >/dev/null
@@ -13,13 +13,14 @@ for f in /sys/class/devfreq/dmc/governor /sys/devices/system/cpu/cpufreq/policy{
     g=$(cat "$f"); echo "$f: $g"; [[ $g == performance ]] || fixed=0
 done
 if [[ $fixed == 0 ]]; then
-    echo "频率没固定，结果不可信。先运行：sudo tools/fix_freq.sh"
+    echo "频率没固定，结果不可信。先运行：sudo fix-freq"
     [[ ${1:-} == --anyway ]] || exit 1
 fi
 
+# taskset -c 4-7：只用大核。不加的话，前处理会被调度到小核，慢 3 倍，帧率忽高忽低。
 for model in kitti_fp16 kitti_i8; do
     for mode in --single --workers=1 --workers=3; do
         echo "== $model $mode  （$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000))°C）"
-        cpp/build/realtime models/$model.rknn output/kitti_val.avi --loop --seconds=10 $mode
+        taskset -c 4-7 cpp/build/realtime models/$model.rknn output/kitti_val.avi --loop --seconds=10 $mode
     done
 done

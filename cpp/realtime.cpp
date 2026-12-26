@@ -23,6 +23,7 @@ int main(int argc, char *argv[]) try {
         "{drop    |   | 跟不上时丢帧；摄像头默认打开}"
         "{seconds | 0 | 最多跑几秒，0 = 不限}"
         "{loop    |   | 视频放完从头再来，长时间测试用}"
+        "{report  | 0 | 每隔几秒打印一次这段时间的帧率，看长时间运行会不会变慢}"
         "{save    |   | 把画好框的视频存到这里（.avi）}"
         "{show    |   | 开窗口显示，按 q 退出}");
     if (args.has("help") || !args.has("@model") || !args.has("@source")) {
@@ -34,7 +35,7 @@ int main(int argc, char *argv[]) try {
     const bool camera = !name.empty() && name.find_first_not_of("0123456789") == std::string::npos;
     const bool single = args.has("single"), show = args.has("show"), loop = args.has("loop");
     const int workers = single ? 1 : args.get<int>("workers");
-    const double seconds = args.get<double>("seconds");
+    const double seconds = args.get<double>("seconds"), report = args.get<double>("report");
     const std::string save = args.get<std::string>("save");
     if (!args.check() || workers < 1) {
         args.printErrors();
@@ -62,6 +63,8 @@ int main(int argc, char *argv[]) try {
     std::vector<double> pre, net, post, latency;
     cv::VideoWriter writer;
     int64_t begin = cv::getTickCount();
+    int64_t last_report = begin;
+    size_t last_count = 0;
 
     Source source = [&](cv::Mat &img) {
         if (cap.read(img)) {
@@ -91,6 +94,14 @@ int main(int argc, char *argv[]) try {
         net.push_back(r.time.net);
         post.push_back(r.time.post);
         latency.push_back((now - r.frame.captured) * 1000 / freq);
+        double passed = (now - last_report) / freq;
+        if (report > 0 && passed >= report) {
+            std::cout << cv::format("%6.0f 秒  %.1f FPS", (now - begin) / freq,
+                                    (latency.size() - last_count) / passed)
+                      << std::endl;
+            last_report = now;
+            last_count = latency.size();
+        }
         return go_on && (seconds <= 0 || (now - begin) / freq < seconds);
     };
 
