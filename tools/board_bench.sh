@@ -13,8 +13,7 @@ for f in /sys/class/devfreq/dmc/governor /sys/devices/system/cpu/cpufreq/policy{
     g=$(cat "$f"); echo "$f: $g"; [[ $g == performance ]] || fixed=0
 done
 if [[ $fixed == 0 ]]; then
-    echo "频率没固定，结果不可信。先运行（要 sudo 密码）："
-    echo "  echo performance | sudo tee /sys/class/devfreq/dmc/governor /sys/devices/system/cpu/cpufreq/policy{4,6}/scaling_governor"
+    echo "频率没固定，结果不可信。先运行：sudo tools/fix_freq.sh"
     [[ ${1:-} == --anyway ]] || exit 1
 fi
 
