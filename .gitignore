@@ -5,3 +5,5 @@ output/
 data/
 runs/
 *.pt
+models/*.engine
+cpp/build*/
