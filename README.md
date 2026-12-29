@@ -58,6 +58,18 @@ C++（RKNN，板子）和 Python（RKNN，板子）对比：
 - 输入相同时，两边后端的分数完全一致，坐标最多差 0.0001 像素。
 - 各自做前处理时，因为 OpenCV 版本不同，缩放后有 5.3% 的像素差 1。最终框的 mAP50-95：INT8 为 0.551 和 0.552，FP16 都是 0.565（置信度门槛 0.25，不能和上表比较）。
 
+**按类别设置信度门槛**：漏掉行人比误报更危险，所以行人用 0.20，其他类别 0.25（`cpp/detector.h` 的 `CONF_THRESHOLDS`）。板端 INT8，1496 张验证图，同类且 IoU ≥ 0.5 算找对：
+
+| 行人门槛 | 找对（共 921） | 误报 | 召回率 | 精确率 |
+|---|---|---|---|---|
+| 0.25 | 636 | 129 | 0.691 | 0.831 |
+| **0.20** | 647 | 188 | 0.702 | 0.775 |
+| 0.15 | 666 | 282 | 0.723 | 0.703 |
+
+- 0.20 是在漏检和误报之间的取舍，不是最优点；换场景要重新测。
+- 门槛要用最终部署的模型调：从 0.25 降到 0.20，每多找到 1 个行人，FP16 多 3.2 个误报，INT8 多 5.4 个。
+- 上面 C++ 和 Python 的对比，两边都用 0.25。
+
 ## 我的判断
 - **DFL 移出 NPU**：同一个模型在电脑模拟器上正确，在板子上坐标最多错 632 像素。逐段剪断后定位到 DFL，改到 CPU 上算。
 - **框和分数拆成两个输出**：框的范围是 0–640，INT8 每格约 2.5；分数最大才 1，合在一起全部变成 0。
@@ -81,6 +93,6 @@ python make_video.py output/drive_0027.avi 200 data/kitti_raw/drive_0027 10
 taskset -c 4-7 cpp/build/realtime models/kitti_i8.rknn output/drive_0027.avi --workers=3 --save=output/demo_0027.avi
 ```
 
-测试：`cpp/build/test_pipeline`；`python cpp/tests/test_dfl.py cpp/build/dfl_check`
+测试：`cpp/build/test_pipeline`；`cpp/build/test_threshold`；`python cpp/tests/test_dfl.py cpp/build/dfl_check`
 
 画面来自 KITTI 数据集（Geiger 等，KIT），许可证 CC BY-NC-SA 3.0，不可商用；演示画面加了检测框，按同一许可证发布。

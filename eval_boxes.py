@@ -27,7 +27,8 @@ def from_txt(path):
     data = defaultdict(list)
     for line in open(path):
         name, cls, *v = line.split("\t")
-        data[Path(name).stem].append([int(cls), *map(float, v)])
+        if float(v[0]) > 0.25:  # C++ 的行人门槛是 0.20，统一成和 Python 版一样
+            data[Path(name).stem].append([int(cls), *map(float, v)])
     out = {}
     for stem, (h, w) in shapes.items():
         a = np.array(data[stem], np.float32).reshape(-1, 6)

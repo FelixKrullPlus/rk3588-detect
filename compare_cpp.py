@@ -21,7 +21,8 @@ cpp = defaultdict(list)
 for line in open(sys.argv[1]):
     name, cls, *nums = line.rstrip("\n").split("\t")
     conf, *box = map(float, nums)
-    cpp[name].append((int(cls), conf, tuple(box)))
+    if conf > 0.25:  # C++ 的行人门槛是 0.20，Python 版都是 0.25；统一以后才能比
+        cpp[name].append((int(cls), conf, tuple(box)))
 
 opts = ort.SessionOptions()
 opts.intra_op_num_threads = 2
