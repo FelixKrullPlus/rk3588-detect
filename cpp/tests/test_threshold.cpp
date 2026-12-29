@@ -1,4 +1,4 @@
-// 每个类别用自己的分数门槛：行人 0.15，其他 0.25。不需要模型，自己造网络输出。
+// 每个类别用自己的分数门槛：行人 0.20，其他 0.25。不需要模型，自己造网络输出。
 #include "../detector.h"
 
 #include <iostream>
@@ -22,8 +22,8 @@ static void check(const char *what, size_t got, size_t want) {
 
 int main() {
     const int car = 0, pedestrian = 3, misc = 7;
-    check("行人 0.20", kept(pedestrian, 0.20f), 1);
-    check("行人 0.10", kept(pedestrian, 0.10f), 0);
+    check("行人 0.21", kept(pedestrian, 0.21f), 1);
+    check("行人 0.19", kept(pedestrian, 0.19f), 0);
     check("汽车 0.20", kept(car, 0.20f), 0);
     check("汽车 0.30", kept(car, 0.30f), 1);
     check("misc 0.20", kept(misc, 0.20f), 0);
