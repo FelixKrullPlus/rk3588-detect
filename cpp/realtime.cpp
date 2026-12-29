@@ -26,7 +26,7 @@ int main(int argc, char *argv[]) try {
         "{report  | 0 | 每隔几秒打印一次这段时间的帧率，看长时间运行会不会变慢}"
         "{width   | 1280 | 摄像头画面的宽}"
         "{height  | 720 | 摄像头画面的高}"
-        "{fps     | 25 | 向摄像头请求的帧率。光线暗时请求 30，海康 2K 实际只送来约 22}"
+        "{fps     | 25 | 向摄像头请求的帧率。海康 2K 标称 30，实测稳定约 25}"
         "{save    |   | 把画好框的视频存到这里（.avi）}"
         "{show    |   | 开窗口显示，按 q 退出}");
     if (args.has("help") || !args.has("@model") || !args.has("@source")) {
