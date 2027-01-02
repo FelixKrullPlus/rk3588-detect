@@ -1,7 +1,8 @@
 """改写 YOLOv8 的 ONNX，让 DFL 留在 NPU 上也能算对。只改形状，权重和计算都不变。
 
 原因：导出的模型把 8400 个格子排成一行，4 条边又被编译器放到“批”那一维，形状是 (4, 1, 1, 8400)。
-沿这一维拆分、拼接（Split、Concat）时，NPU 的宽度寄存器只有 13 位，放不下 8400，每行只搬了前 208 列。
+NPU 一次最多处理 8176 宽，转换工具会把太宽的计算切成小块，但沿这一维的 Split、Concat 没有切，
+8400 存进 13 位的寄存器变成 208，每行只搬了前 208 列。
 办法：把一行 8400 折成 105 行 × 80 列，宽度只有 80。
 
 用法：python fix_dfl_shape.py models/kitti.onnx models/kitti_npu_dfl.onnx
@@ -15,7 +16,7 @@ import onnx
 from onnx import helper, numpy_helper
 
 HEAD = "/model.22/"  # YOLOv8n 的检测头
-MAX_SIDE = 8000  # 板子上实测：宽 8000 正常；宽 8192 编译不报错，但 NPU 会卡住
+MAX_SIDE = 8176  # 编译器自己切块时，每块最多这么宽
 
 
 def constants(graph):

@@ -14,7 +14,7 @@ import onnx
 from rknn.api import RKNN
 
 from fix_dfl_shape import HEAD, fix
-from rknn_guard import fail_on_regtask
+from rknn_guard import check_width, fail_on_regtask
 
 DATASET = Path("data/calib/dataset.txt")
 OUTPUTS = ["boxes", HEAD + "Sigmoid_output_0"]  # 框和分数分开：范围差太多，INT8 不能共用一个 scale
@@ -65,5 +65,6 @@ if __name__ == "__main__":
                 rknn = new_rknn()
                 check(rknn.hybrid_quantization_step2("fixed.model", "fixed.data", str(cfg)), "混合量化第 2 步")
         check(rknn.export_rknn(str(dst)), "导出")
+        check_width(dst)
         rknn.release()
     print(f"转好了：{dst}")
