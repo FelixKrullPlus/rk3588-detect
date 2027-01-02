@@ -1,4 +1,5 @@
-// RKNN 后端（RK3588 的 NPU）。模型自己除 255，要 NHWC 的 RGB 整数；DFL 在 CPU 上补算。
+// RKNN 后端（RK3588 的 NPU）。模型自己除 255，要 NHWC 的 RGB 整数。
+// 模型的第一个输出是 64 × 8400 的分数时，DFL 在 CPU 上补算；是 4 × 8400 时，DFL 已经在 NPU 上算完。
 #include "backend.h"
 #include "dfl.h"
 
@@ -34,14 +35,17 @@ class RknnBackend : public Backend {
             if (num.n_input != 1 || num.n_output != 2) {
                 throw std::runtime_error("模型应该有 1 个输入、2 个输出（框的分数、类别分数）");
             }
-            const uint32_t want[] = {64 * 8400, static_cast<uint32_t>(num_classes) * 8400};
+            uint32_t elems[2];
             for (uint32_t i = 0; i < 2; i++) {
                 rknn_tensor_attr attr{};
                 attr.index = i;
                 check(rknn_query(ctx_, RKNN_QUERY_OUTPUT_ATTR, &attr, sizeof(attr)), "rknn_query");
-                if (attr.n_elems != want[i]) {
-                    throw std::runtime_error("模型输出的大小和类别数对不上");
-                }
+                elems[i] = attr.n_elems;
+            }
+            decoded_ = elems[0] == 4 * 8400;
+            if ((!decoded_ && elems[0] != 64 * 8400) ||
+                elems[1] != static_cast<uint32_t>(num_classes) * 8400) {
+                throw std::runtime_error("模型输出的大小和类别数对不上");
             }
         } catch (...) {
             rknn_destroy(ctx_); // 构造函数抛异常时析构函数不会运行，要自己释放
@@ -74,10 +78,14 @@ class RknnBackend : public Backend {
             outputs[i].want_float = 1; // 让运行库把 INT8 / FP16 转成 float
         }
         check(rknn_outputs_get(ctx_, 2, outputs, nullptr), "rknn_outputs_get");
-        const float *edges = static_cast<const float *>(outputs[0].buf);
+        const float *boxes = static_cast<const float *>(outputs[0].buf);
         const float *scores = static_cast<const float *>(outputs[1].buf);
         std::vector<float> result((4 + num_classes_) * 8400);
-        decode_dfl(edges, scores, num_classes_, 0.05f, result.data());
+        if (decoded_) {
+            std::memcpy(result.data(), boxes, 4 * 8400 * sizeof(float));
+        } else {
+            decode_dfl(boxes, scores, num_classes_, 0.05f, result.data());
+        }
         std::memcpy(result.data() + 4 * 8400, scores, num_classes_ * 8400 * sizeof(float));
         check(rknn_outputs_release(ctx_, 2, outputs), "rknn_outputs_release");
         return result;
@@ -85,6 +93,7 @@ class RknnBackend : public Backend {
 
   private:
     int num_classes_;
+    bool decoded_ = false; // 第一个输出已经是框的坐标，不用再算 DFL
     rknn_context ctx_ = 0;
 };
 

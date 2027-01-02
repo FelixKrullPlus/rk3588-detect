@@ -1,10 +1,13 @@
 import sys
 from rknn.api import RKNN
 
+from rknn_guard import fail_on_regtask
+
 DATASET_PATH = 'data/calib/dataset.txt'    # INT8 校准图列表，由 make_calib.py 生成；FP16 时不用
 DEFAULT_RKNN_PATH = 'models/wildlife_fp16.rknn'
 DEFAULT_QUANT = False                      # False = FP16（float_dtype 默认就是 float16）
-# 在 DFL 之前把模型剪断：DFL 留在 NPU 上，坐标会全错（模拟器正常，板子上错）。
+# 在 DFL 之前把模型剪断，DFL 在 CPU 上补算。原样留在 NPU 上，坐标会全错：DFL 后面的 Split、Concat 宽 8400，
+# 超过 NPU 的上限。改形状后可以留在 NPU 上（convert_npu_dfl.py），但比在 CPU 上算慢，所以仍然剪断。
 OUTPUTS = [
     '/model.22/Concat_output_0',   # (1, 64, 8400)：4 条边 × 16 个分数，还没做 softmax
     '/model.22/Sigmoid_output_0',  # (1, 类别数, 8400)：每类的分数，0–1
@@ -63,7 +66,8 @@ if __name__ == '__main__':
 
     # Build model
     print('--> Building model')
-    ret = rknn.build(do_quantization=do_quant, dataset=DATASET_PATH)
+    with fail_on_regtask():  # 宽度超限时 build 也返回 0，要自己检查
+        ret = rknn.build(do_quantization=do_quant, dataset=DATASET_PATH)
     if ret != 0:
         print('Build model failed!')
         exit(ret)

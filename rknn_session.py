@@ -56,9 +56,11 @@ class RknnSession:
         self.net_ms = (time.perf_counter() - start) * 1000
         if outputs is None:
             raise RuntimeError("推理失败")
-        # 模型在 DFL 之前剪断了，这里在 CPU 上补完，拼回和 ONNX 一样的形状。
-        edges, classes = outputs  # (1, 64, 8400)、(1, 类别数, 8400)
-        return [np.concatenate([decode_dfl(edges[0]), classes[0]])[None]]
+        boxes, classes = outputs  # 第二个输出是 (1, 类别数, 8400)
+        # 第一个输出有两种：(1, 64, 8400) 是在 DFL 之前剪断的模型，在 CPU 上补完；
+        # (1, 4, 8400) 是 DFL 留在 NPU 上的模型（fix_dfl_shape.py），已经是像素坐标。
+        boxes = decode_dfl(boxes[0]) if boxes.shape[1] == 64 else boxes[0]
+        return [np.concatenate([boxes, classes[0]])[None]]
 
     def release(self):
         """用完释放 NPU。"""

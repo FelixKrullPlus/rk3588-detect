@@ -1,4 +1,4 @@
-// DFL 解码：和 rknn_session.py 的 decode_dfl 一样。NPU 上算会错，所以在 CPU 上算。
+// DFL 解码：和 rknn_session.py 的 decode_dfl 一样。在 CPU 上算比留在 NPU 上快，原因见 README。
 #pragma once
 
 #include <algorithm>
